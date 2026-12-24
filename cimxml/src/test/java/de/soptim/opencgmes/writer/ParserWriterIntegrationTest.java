@@ -105,4 +105,49 @@ public class ParserWriterIntegrationTest {
     writer.write(stringWriter, cimDatasetGraph, null, true);
     assertEquals(cimxmlInstanceData, stringWriter.toString());
   }
+
+  @Test
+  public void fullModel_referencesToOtherModelsKeepTheirIri() {
+    assertParsingAndWritingYieldsSameResult("""
+        <?xml version='1.0' encoding='UTF-8'?>
+        <?iec61970-552 version="2.0"?>
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xml:base="urn:uuid:">
+          <md:FullModel rdf:about="urn:uuid:08984e27-811f-4042-9125-1531ae0de0f6">
+            <md:Model.DependentOn rdf:resource="urn:uuid:3c0f1c1e-6f3d-4a55-8d0a-0a5b0f5a1c11"/>
+            <md:Model.Supersedes rdf:resource="urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86"/>
+          </md:FullModel>
+          <cim:ClassA rdf:about="#_594bb6e5-8da5-45c2-892e-59a648f2f862">
+            <cim:ClassA.uriProperty rdf:resource="#_49f26e7a-2ea9-4763-ba5f-560694d880fa"/>
+          </cim:ClassA>
+        </rdf:RDF>""");
+  }
+
+  @Test
+  public void differenceModel_referencesToOtherModelsKeepTheirIri() {
+    assertParsingAndWritingYieldsSameResult("""
+        <?xml version='1.0' encoding='UTF-8'?>
+        <?iec61970-552 version="2.0"?>
+        <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:dm="http://iec.ch/TC57/61970-552/DifferenceModel/1#" xml:base="urn:uuid:">
+          <dm:DifferenceModel rdf:about="urn:uuid:08984e27-811f-4042-9125-1531ae0de0f6">
+            <md:Model.Supersedes rdf:resource="urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86"/>
+            <dm:preconditions rdf:parseType="Statements"/>
+            <dm:forwardDifferences rdf:parseType="Statements">
+              <rdf:Description rdf:about="#_135c601e-bad4-4872-ba8f-b15baf91bd2f">
+                <cim:MyElement.uriProperty rdf:resource="#_2d1e4820-8858-49de-b441-5a03e7c40035"/>
+              </rdf:Description>
+            </dm:forwardDifferences>
+            <dm:reverseDifferences rdf:parseType="Statements"/>
+          </dm:DifferenceModel>
+        </rdf:RDF>""");
+  }
+
+  private static void assertParsingAndWritingYieldsSameResult(String cimxmlInstanceData) {
+    final var streamRDF = new StreamCimXmlToDatasetGraph();
+    new ReaderCIMXML_StAX_SR().read(new StringReader(cimxmlInstanceData), streamRDF);
+
+    var stringWriter = new StringWriter();
+    new WriterCimXmlStaxSr().write(stringWriter, streamRDF.getCimDatasetGraph(), null, true);
+
+    assertEquals(cimxmlInstanceData, stringWriter.toString());
+  }
 }

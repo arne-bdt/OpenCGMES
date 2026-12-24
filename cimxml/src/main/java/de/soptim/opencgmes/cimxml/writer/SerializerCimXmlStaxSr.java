@@ -58,6 +58,7 @@ class SerializerCimXmlStaxSr {
 
   private boolean isDifferenceModel;
   private Graph currentGraph;
+  private Graph headerGraph;
 
   private enum PropertyType {
     LITERAL_PROPERTY,
@@ -156,6 +157,7 @@ class SerializerCimXmlStaxSr {
   private void writeFullModelElement() throws XMLStreamException {
     xmlStreamWriter.writeStartElement(cimModelDescriptionUri, "FullModel");
     var modelHeader = cimDatasetGraph.getModelHeader();
+    headerGraph = modelHeader;
     currentGraph = modelHeader;
     var fullModelNode = modelHeader.getModel();
     xmlStreamWriter.writeAttribute(rdfUri, about, fullModelNode.getURI());
@@ -237,7 +239,7 @@ class SerializerCimXmlStaxSr {
         case COMPOUND_PROPERTY -> writeCompoundElement(
             propertyTriple.getObject()); // Section 7.2.3.9 Compound-Property element
         case RESOURCE_PROPERTY -> xmlStreamWriter.writeAttribute(rdfUri, "resource",
-            replaceUrnUuidWithHash(
+            toResourceReference(
                 propertyTriple.getObject().getURI())); // Section 7.2.3.10 Resource-Property element
         default ->
             error("Unexpected property type: " + getPropertyType(propertyTriple.getObject()));
@@ -261,6 +263,7 @@ class SerializerCimXmlStaxSr {
   private void writeDifferenceModelElement() throws XMLStreamException {
     xmlStreamWriter.writeStartElement(differenceModelNamespaceUri, "DifferenceModel");
     var modelHeader = cimDatasetGraph.getModelHeader();
+    headerGraph = modelHeader;
     currentGraph = modelHeader;
     var differenceModelNode = modelHeader.getModel();
     xmlStreamWriter.writeAttribute(rdfUri, about, differenceModelNode.getURI());
@@ -325,6 +328,14 @@ class SerializerCimXmlStaxSr {
       warn("The graph contains nodes without an rdf:type triple."
           + " This should not occur in a full model.");
     }
+  }
+
+  /**
+   * The short form {@code #_} refers to an object in the model. The header refers to other models
+   * and other external resources, thus their IRIs are written unchanged.
+   */
+  private String toResourceReference(String uri) {
+    return currentGraph == headerGraph ? uri : replaceUrnUuidWithHash(uri);
   }
 
   private static String replaceUrnUuidWithHash(String uri) {
