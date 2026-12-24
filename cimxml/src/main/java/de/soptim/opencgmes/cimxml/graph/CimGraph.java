@@ -18,8 +18,13 @@
 
 package de.soptim.opencgmes.cimxml.graph;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.apache.jena.graph.Graph;
+import org.apache.jena.graph.Node;
 
 /**
  * A specialization of {@link Graph} that provides methods to determine the 'cim' namespace of the
@@ -39,6 +44,30 @@ public interface CimGraph extends Graph {
   static String getCimNs(Graph graph) {
     Objects.requireNonNull(graph, "graph");
     return graph.getPrefixMapping().getNsPrefixURI("cim");
+  }
+
+  /**
+   * Finds the CIM namespace that the terms of a graph use most often.
+   *
+   * <p>Use this method if a graph has no prefixes, for example after a transfer in N-Triples or
+   * from a triple store. The result is a namespace for which {@link CimNamespaceFactoryRegistry}
+   * has a profile factory.
+   *
+   * @param graph the graph to examine
+   * @return the namespace, or null if the graph uses no registered namespace
+   */
+  static String findCimNs(Graph graph) {
+    Objects.requireNonNull(graph, "graph");
+    return graph.stream()
+        .flatMap(t -> Stream.of(t.getSubject(), t.getPredicate(), t.getObject()))
+        .filter(Node::isURI)
+        .map(node -> node.getURI().substring(0, node.getURI().lastIndexOf('#') + 1))
+        .filter(namespace -> CimNamespaceFactoryRegistry.getProfileFactory(namespace) != null)
+        .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
+        .entrySet().stream()
+        .max(Map.Entry.comparingByValue())
+        .map(Map.Entry::getKey)
+        .orElse(null);
   }
 
   /**
