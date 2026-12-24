@@ -19,6 +19,8 @@
 package de.soptim.opencgmes.cimxml.graph;
 
 import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.jena.graph.Graph;
@@ -129,6 +131,37 @@ public interface CimProfile extends CimGraph {
    * @return The keyword for the profile, or null if no keyword is defined.
    */
   String getDcatKeyword();
+
+  /**
+   * Checks if a reference in a model header means this profile.
+   *
+   * <p>The IRI of a profile and the version IRI of its RDFS file can be different, for example
+   * "https://ap.cim4.eu/Contingency/2.3" and "https://ap-voc.cim4.eu/Contingency/2.3". Thus this
+   * method also compares the last two parts of the IRIs, which are the name and the version. It
+   * ignores the ending "-EU" of a name. If a registry can contain an equal IRI, look for it first.
+   *
+   * @param reference the IRI in the header
+   * @return true if the reference means this profile
+   */
+  default boolean isMeantBy(String reference) {
+    var versions = getOwlVersionIris();
+    var parts = nameAndVersion(reference);
+    return versions != null && versions.stream().map(CimProfile::iriOf)
+        .anyMatch(iri -> iri.equals(reference)
+            || parts.size() == 2 && nameAndVersion(iri).equals(parts));
+  }
+
+  private static String iriOf(Node node) {
+    return node.isLiteral() ? node.getLiteralLexicalForm() : node.toString();
+  }
+
+  private static List<String> nameAndVersion(String iri) {
+    var parts = Arrays.stream(iri.split("[/#]"))
+        .filter(part -> !part.isEmpty())
+        .map(part -> part.replaceFirst("-EU$", ""))
+        .toList();
+    return parts.subList(Math.max(0, parts.size() - 2), parts.size());
+  }
 
   /**
    * The version IRIs of the profile. This is usually owl:versionIRI. For CGMES 2.4.15 profiles it
