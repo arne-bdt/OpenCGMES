@@ -100,6 +100,7 @@ public class ParserCIMXML_StAX_SR {
     private boolean hasRDF = false;
     private boolean hasCimXmlNamespace = false;
     private boolean isCimXmlModel = false;
+    private boolean isFirstNodeElement = true;
     private String versionOfCIMXML = null;
 
     private final ErrorHandler errorHandler;
@@ -242,6 +243,13 @@ public class ParserCIMXML_StAX_SR {
     // CIMXML model header constants.
     private static final QName mdFullModel = new QName(CimHeaderVocabulary.NS_MD, CimHeaderVocabulary.CLASSNAME_FULL_MODEL);
     private static final QName dmDifferenceModel = new QName(CimHeaderVocabulary.NS_DM, CimHeaderVocabulary.CLASSNAME_DIFFERENCE_MODEL);
+
+    // Header constants of the ENTSO-E metadata specification for datasets.
+    private static final QName dcatDataset = new QName(CimHeaderVocabulary.NS_DCAT, CimHeaderVocabulary.CLASSNAME_DATASET);
+    private static final QName dcatcimDifferenceSet = new QName(CimHeaderVocabulary.NS_DCATCIM, CimHeaderVocabulary.CLASSNAME_DIFFERENCE_SET);
+    private static final QName dcatcimForwardDifferences = new QName(CimHeaderVocabulary.NS_DCATCIM, CimHeaderVocabulary.TAG_NAME_FORWARD_DIFFERENCES);
+    private static final QName dcatcimReverseDifferences = new QName(CimHeaderVocabulary.NS_DCATCIM, CimHeaderVocabulary.TAG_NAME_REVERSE_DIFFERENCES);
+    private static final QName dcatcimPreconditions = new QName(CimHeaderVocabulary.NS_DCATCIM, CimHeaderVocabulary.TAG_NAME_PRECONDITIONS);
 
     // CIMXML difference model constants.
     private static final QName dmForwardDifferences = new QName(CimHeaderVocabulary.NS_DM, CimHeaderVocabulary.TAG_NAME_FORWARD_DIFFERENCES);
@@ -500,6 +508,10 @@ public class ParserCIMXML_StAX_SR {
         QName qName = qName();
         Location location = location();
         var isFullModel = false;
+        var isDcatHeader = false;
+        // A dcat:Dataset can also be content. It is the header only if it is the first element.
+        final var canBeDcatHeader = isFirstNodeElement;
+        isFirstNodeElement = false;
         if ( ! qNameMatches(qName, rdfDescription) ) {
             // Typed Node Element
             if ( isMemberProperty(qName) )
@@ -519,8 +531,20 @@ public class ParserCIMXML_StAX_SR {
                     destination.setCurrentContext(CimXmlDocumentContext.differenceModel);
                     isCimXmlModel = true;
                 }
+                else if ( canBeDcatHeader && qNameMatches(qName, dcatDataset) ) {
+                    destination.setCurrentContext(CimXmlDocumentContext.fullModel);
+                    isFullModel = true;
+                    isCimXmlModel = true;
+                    isDcatHeader = true;
+                }
+                else if ( canBeDcatHeader && qNameMatches(qName, dcatcimDifferenceSet) ) {
+                    destination.setCurrentContext(CimXmlDocumentContext.differenceModel);
+                    isCimXmlModel = true;
+                    isDcatHeader = true;
+                }
 
-                if (isCimXmlModel) {
+                // The registered header profile describes md:FullModel and dm:DifferenceModel only.
+                if (isCimXmlModel && !isDcatHeader) {
                     if (cimProfileRegistry == null) {
                         RDFXMLparseWarning("No CimProfileRegistry has been provided, so missing datatypes in CIMXML cannot be resolved.", location);
                     } else {
@@ -566,6 +590,15 @@ public class ParserCIMXML_StAX_SR {
 
         if (cimProfileRegistry == null) {
             return;
+        }
+
+        if (cimModelHeader.isDcatHeader()) {
+            final var registeredProfiles = cimProfileRegistry.retainRegisteredProfileIris(currentCimProfiles);
+            if (registeredProfiles.isEmpty()) {
+                RDFXMLparseWarning("None of the specifications in dcterms:conformsTo is a profile in the CimProfileRegistry. Specifications: " + currentCimProfiles, location);
+                return;
+            }
+            currentCimProfiles = registeredProfiles;
         }
 
         if (!currentCimProfiles.iterator().next().isURI()) {
@@ -744,14 +777,16 @@ public class ParserCIMXML_StAX_SR {
                     if (ReaderCIMXML_StAX_SR.TRACE)
                         trace.println("rdfParseType=Statements");
                     final var oldContext = destination.getCurrentContext();
+                    final var oldDataTypeMap = currentDataTypeMap;
+                    final var oldPropertiesNotInProfile = currentListOfPropertiesNotInProfile;
                     var isDifferenceModelContainer = false;
-                    if (qNameMatches(qName, dmForwardDifferences)) {
+                    if (qNameMatches(qName, dmForwardDifferences) || qNameMatches(qName, dcatcimForwardDifferences)) {
                         destination.setCurrentContext(CimXmlDocumentContext.forwardDifferences);
                         isDifferenceModelContainer = true;
-                    } else if (qNameMatches(qName, dmReverseDifferences)) {
+                    } else if (qNameMatches(qName, dmReverseDifferences) || qNameMatches(qName, dcatcimReverseDifferences)) {
                         destination.setCurrentContext(CimXmlDocumentContext.reverseDifferences);
                         isDifferenceModelContainer = true;
-                    } else if (qNameMatches(qName, dmPreconditions)) {
+                    } else if (qNameMatches(qName, dmPreconditions) || qNameMatches(qName, dcatcimPreconditions)) {
                         destination.setCurrentContext(CimXmlDocumentContext.preconditions);
                         isDifferenceModelContainer = true;
                     } else {
@@ -763,6 +798,12 @@ public class ParserCIMXML_StAX_SR {
                         initCimModelHeaderCurrentProfileAndCurrentDatatypeMap(location);
                     }
                     nodeElementLoop(nextEventTag());
+                    if (isDifferenceModelContainer) {
+                        // The properties after the container belong to the header again.
+                        destination.setCurrentContext(oldContext);
+                        currentDataTypeMap = oldDataTypeMap;
+                        currentListOfPropertiesNotInProfile = oldPropertiesNotInProfile;
+                    }
                     return;
                 }
                 case parseTypePlain -> {

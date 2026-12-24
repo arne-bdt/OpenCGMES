@@ -34,7 +34,7 @@ public final class FullModelOnlyRule implements ValidationRule {
                 model.displayPath(),
                 "is a DifferenceModel; only FullModels are supported",
                 "Use the complete (FullModel) export of the IGM."));
-      } else if (!model.dataset().isFullModel()) {
+      } else if (!model.isFullModel()) {
         problems.add(
             new Problem(
                 model.displayPath(),

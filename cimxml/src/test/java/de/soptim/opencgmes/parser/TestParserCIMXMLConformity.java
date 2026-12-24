@@ -277,6 +277,30 @@ public class TestParserCIMXMLConformity {
     }
 
     @Test
+    public void headerPropertiesAfterTheDifferencesBelongToTheHeader() {
+        final var rdfxml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <rdf:RDF
+                xmlns:cim="http://iec.ch/TC57/CIM100#"
+                xmlns:dm="http://iec.ch/TC57/61970-552/DifferenceModel/1#"
+                xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#"
+                xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <dm:DifferenceModel rdf:about="urn:uuid:08984e27-811f-4042-9125-1531ae0de0f6">
+                <dm:forwardDifferences rdf:parseType="Statements"/>
+                <md:Model.version>2</md:Model.version>
+              </dm:DifferenceModel>
+            </rdf:RDF>
+            """;
+
+        final var streamRDF = new StreamCimXmlToDatasetGraph();
+        new ReaderCIMXML_StAX_SR().read(new StringReader(rdfxml), streamRDF);
+
+        final var dataset = streamRDF.getCimDatasetGraph();
+        assertEquals(2, dataset.getModelHeader().size());
+        assertEquals(0, dataset.getForwardDifferences().size());
+    }
+
+    @Test
     public void writePrefixesToAllGraphInDifferenceModel() {
         final var rdfxml = """
             <?xml version="1.0" encoding="utf-8"?>

@@ -18,15 +18,19 @@
 
 package de.soptim.opencgmes.cimxml.writer;
 
+import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
+import de.soptim.opencgmes.cimxml.graph.CimModelHeader;
 import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry;
 import de.soptim.opencgmes.cimxml.rdfs.CimProfileRegistry.TypeInfo;
 import de.soptim.opencgmes.cimxml.sparql.core.CimDatasetGraph;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
+import org.apache.jena.datatypes.xsd.XSDDatatype;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
 import org.apache.jena.graph.Triple;
@@ -39,6 +43,8 @@ class SerializerCimXmlStaxSr {
   private static final String rdfUri = RDF.uri;
   private static final String cimModelDescriptionUri = "http://iec.ch/TC57/61970-552/ModelDescription/1#";
   private static final String differenceModelNamespaceUri = "http://iec.ch/TC57/61970-552/DifferenceModel/1#";
+  private static final String dcatUri = CimHeaderVocabulary.NS_DCAT;
+  private static final String dcatcimUri = CimHeaderVocabulary.NS_DCATCIM;
   private static final String xmlNS = "http://www.w3.org/XML/1998/namespace";
   private static final String baseUri = "urn:uuid:";
 
@@ -57,7 +63,9 @@ class SerializerCimXmlStaxSr {
   private final Set<Node> typesNotFound;
 
   private boolean isDifferenceModel;
+  private boolean isDcatHeader;
   private Graph currentGraph;
+  private Graph headerGraph;
 
   private enum PropertyType {
     LITERAL_PROPERTY,
@@ -73,12 +81,13 @@ class SerializerCimXmlStaxSr {
       CimProfileRegistry cimProfileRegistry) {
     this.xmlStreamWriter = xmlStreamWriter;
     this.cimDatasetGraph = cimDatasetGraph;
-    this.prefixMap =
-        prefixMap == null ? cimDatasetGraph.prefixes().getMapping() : prefixMap.getMapping();
+    this.prefixMap = new LinkedHashMap<>(
+        prefixMap == null ? cimDatasetGraph.prefixes().getMapping() : prefixMap.getMapping());
     this.sorted = sorted;
     this.errorHandler = errorHandler;
     var registryPresent = cimProfileRegistry != null;
-    var profiles = registryPresent ? cimDatasetGraph.getModelHeader().getProfiles() : null;
+    var profiles = registryPresent
+        ? profilesInHeader(cimDatasetGraph.getModelHeader(), cimProfileRegistry) : null;
     if (registryPresent && profiles.isEmpty()) {
       warn("There are no profiles specified in the model. Type information cannot be retrieved "
           + "from the registry and rdf:about will be used for all subjects.");
@@ -86,6 +95,12 @@ class SerializerCimXmlStaxSr {
     this.rdfIdAware = registryPresent && !profiles.isEmpty();
     this.typeInfoMap = rdfIdAware ? cimProfileRegistry.getTypeInfoMap(profiles) : null;
     this.typesNotFound = rdfIdAware ? new HashSet<>() : null;
+  }
+
+  private static Set<Node> profilesInHeader(CimModelHeader header, CimProfileRegistry registry) {
+    return header.isDcatHeader()
+        ? registry.retainRegisteredProfileIris(header.getProfiles())
+        : header.getProfiles();
   }
 
   void serialize() throws XMLStreamException {
@@ -96,15 +111,21 @@ class SerializerCimXmlStaxSr {
     } else {
       error("Dataset must be either a FullModel or a DifferenceModel!");
     }
+    isDcatHeader = cimDatasetGraph.getModelHeader().isDcatHeader();
     verifyNamespacesAndSetPrefixes();
     serializeModel();
   }
 
   private void verifyNamespacesAndSetPrefixes() throws XMLStreamException {
     verifyNamespaceAndSetPrefix(rdfUri, "rdf");
-    verifyNamespaceAndSetPrefix(cimModelDescriptionUri, "md");
-    if (isDifferenceModel) {
-      verifyNamespaceAndSetPrefix(differenceModelNamespaceUri, "dm");
+    if (isDcatHeader) {
+      declareNamespace(isDifferenceModel ? dcatcimUri : dcatUri,
+          isDifferenceModel ? "dcatcim" : "dcat");
+    } else {
+      verifyNamespaceAndSetPrefix(cimModelDescriptionUri, "md");
+      if (isDifferenceModel) {
+        verifyNamespaceAndSetPrefix(differenceModelNamespaceUri, "dm");
+      }
     }
     if (!prefixMap.containsKey("cim")) {
       error("The cim prefix must be set!");
@@ -124,6 +145,15 @@ class SerializerCimXmlStaxSr {
       warn("The namespace " + namespaceUri + "is not set. "
           + "Using the default prefix: " + defaultPrefix);
       xmlStreamWriter.setPrefix(defaultPrefix, namespaceUri);
+    }
+  }
+
+  private void declareNamespace(String namespaceUri, String defaultPrefix) {
+    if (prefixMap.containsValue(namespaceUri)) {
+      return;
+    }
+    if (prefixMap.putIfAbsent(defaultPrefix, namespaceUri) != null) {
+      error("The prefix " + defaultPrefix + " must be set to " + namespaceUri + "!");
     }
   }
 
@@ -154,8 +184,13 @@ class SerializerCimXmlStaxSr {
 
   // Section 7.2.3.4 Full-model element
   private void writeFullModelElement() throws XMLStreamException {
-    xmlStreamWriter.writeStartElement(cimModelDescriptionUri, "FullModel");
+    if (isDcatHeader) {
+      xmlStreamWriter.writeStartElement(dcatUri, CimHeaderVocabulary.CLASSNAME_DATASET);
+    } else {
+      xmlStreamWriter.writeStartElement(cimModelDescriptionUri, "FullModel");
+    }
     var modelHeader = cimDatasetGraph.getModelHeader();
+    headerGraph = modelHeader;
     currentGraph = modelHeader;
     var fullModelNode = modelHeader.getModel();
     xmlStreamWriter.writeAttribute(rdfUri, about, fullModelNode.getURI());
@@ -231,13 +266,16 @@ class SerializerCimXmlStaxSr {
       xmlStreamWriter.writeStartElement(propertyTriple.getPredicate().getNameSpace(),
           propertyTriple.getPredicate().getLocalName());
       switch (getPropertyType(propertyTriple.getObject())) {
-        case LITERAL_PROPERTY -> xmlStreamWriter.writeCharacters(
-            propertyTriple.getObject()
-                .getLiteralLexicalForm()); // Section 7.2.3.8 Literal-Property element
+        case LITERAL_PROPERTY -> {
+          writeLiteralAttributes(propertyTriple.getObject());
+          xmlStreamWriter.writeCharacters(
+              propertyTriple.getObject()
+                  .getLiteralLexicalForm()); // Section 7.2.3.8 Literal-Property element
+        }
         case COMPOUND_PROPERTY -> writeCompoundElement(
             propertyTriple.getObject()); // Section 7.2.3.9 Compound-Property element
         case RESOURCE_PROPERTY -> xmlStreamWriter.writeAttribute(rdfUri, "resource",
-            replaceUrnUuidWithHash(
+            toResourceReference(
                 propertyTriple.getObject().getURI())); // Section 7.2.3.10 Resource-Property element
         default ->
             error("Unexpected property type: " + getPropertyType(propertyTriple.getObject()));
@@ -246,6 +284,20 @@ class SerializerCimXmlStaxSr {
     } catch (XMLStreamException e) {
       error(e.getMessage());
     }
+  }
+
+  private void writeLiteralAttributes(Node literal) throws XMLStreamException {
+    var language = literal.getLiteralLanguage();
+    if (language != null && !language.isEmpty()) {
+      xmlStreamWriter.writeAttribute(xmlNS, "lang", language);
+    } else if (isInDcatHeader() && !XSDDatatype.XSDstring.equals(literal.getLiteralDatatype())) {
+      // No profile gives the datatypes of a dcat header.
+      xmlStreamWriter.writeAttribute(rdfUri, "datatype", literal.getLiteralDatatypeURI());
+    }
+  }
+
+  private boolean isInDcatHeader() {
+    return isDcatHeader && currentGraph == headerGraph;
   }
 
   private PropertyType getPropertyType(Node propertyObject) {
@@ -259,13 +311,20 @@ class SerializerCimXmlStaxSr {
   }
 
   private void writeDifferenceModelElement() throws XMLStreamException {
-    xmlStreamWriter.writeStartElement(differenceModelNamespaceUri, "DifferenceModel");
+    if (isDcatHeader) {
+      xmlStreamWriter.writeStartElement(dcatcimUri, CimHeaderVocabulary.CLASSNAME_DIFFERENCE_SET);
+    } else {
+      xmlStreamWriter.writeStartElement(differenceModelNamespaceUri, "DifferenceModel");
+    }
     var modelHeader = cimDatasetGraph.getModelHeader();
+    headerGraph = modelHeader;
     currentGraph = modelHeader;
     var differenceModelNode = modelHeader.getModel();
     xmlStreamWriter.writeAttribute(rdfUri, about, differenceModelNode.getURI());
     writeProperties(differenceModelNode);
-    writeDifferenceModelSubgraph("preconditions", cimDatasetGraph.getPreconditions());
+    if (!isDcatHeader || cimDatasetGraph.getPreconditions() != null) {
+      writeDifferenceModelSubgraph("preconditions", cimDatasetGraph.getPreconditions());
+    }
     writeDifferenceModelSubgraph("forwardDifferences", cimDatasetGraph.getForwardDifferences());
     writeDifferenceModelSubgraph("reverseDifferences", cimDatasetGraph.getReverseDifferences());
     xmlStreamWriter.writeEndElement();
@@ -274,7 +333,8 @@ class SerializerCimXmlStaxSr {
   private void writeDifferenceModelSubgraph(String graphName, Graph graph)
       throws XMLStreamException {
     currentGraph = graph;
-    xmlStreamWriter.writeStartElement(differenceModelNamespaceUri, graphName);
+    xmlStreamWriter.writeStartElement(
+        isDcatHeader ? dcatcimUri : differenceModelNamespaceUri, graphName);
     xmlStreamWriter.writeAttribute(rdfUri, "parseType", "Statements");
     if (graph != null) {
       writeDefinitionElements();
@@ -325,6 +385,14 @@ class SerializerCimXmlStaxSr {
       warn("The graph contains nodes without an rdf:type triple."
           + " This should not occur in a full model.");
     }
+  }
+
+  /**
+   * The short form {@code #_} refers to an object in the model. A dcat header refers to other
+   * datasets, thus their IRIs are written unchanged.
+   */
+  private String toResourceReference(String uri) {
+    return isInDcatHeader() ? uri : replaceUrnUuidWithHash(uri);
   }
 
   private static String replaceUrnUuidWithHash(String uri) {

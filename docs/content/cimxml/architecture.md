@@ -100,6 +100,9 @@ two into a single `DisjointMultiUnion` graph when you need a flat view.
 preconditions containers each become their own graph. Applying the model with
 `differenceModelToFullModel(...)` yields a body graph (see [Difference models](/cimxml/difference-models)).
 
+A model with a [dataset header](/cimxml/compliance#dataset-headers-dcat) has the same structure and
+the same graph names. Only the type and the properties in the header graph are different.
+
 :::note Reaching the header
 The header lives in its own named graph (`urn:FullModel` / `urn:DifferenceModel`), but you normally
 reach it through `getModelHeader()` rather than by graph name.

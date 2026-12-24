@@ -44,8 +44,6 @@ public record ConversionContext(
    * several profiles belongs to the graph of each of them.
    */
   public List<ParsedModel> convertibleModels() {
-    return models.stream()
-        .filter(m -> m.dataset().isFullModel() && !m.keywords().isEmpty())
-        .toList();
+    return models.stream().filter(m -> m.isFullModel() && !m.keywords().isEmpty()).toList();
   }
 }

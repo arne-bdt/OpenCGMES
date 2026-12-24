@@ -19,6 +19,7 @@
 package de.soptim.opencgmes.cimxml.graph;
 
 import de.soptim.opencgmes.cimxml.CimHeaderVocabulary;
+import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.jena.graph.Graph;
@@ -34,6 +35,12 @@ import org.apache.jena.vocabulary.RDF;
  * dm:DifferenceModel. It may contain zero or more "Model.profile" references, each referencing one
  * of the registered profile ontologies. It may also contain zero or more Model.Supersedes and
  * Model.DependentOn references to other models.
+ *
+ * <p>Instead, the header can be a dcat:Dataset (a full model) or a dcatcim:DifferenceSet (a
+ * difference model), see {@link #isDcatHeader()}. The methods of this interface then read the
+ * corresponding properties: dcterms:conformsTo for the profiles, dcat:previousVersion and
+ * dcterms:replaces for the superseded models, and dcterms:requires for the models that this model
+ * depends on.
  */
 public interface CimModelHeader extends CimGraph {
 
@@ -62,12 +69,30 @@ public interface CimModelHeader extends CimGraph {
   }
 
   /**
+   * Checks if the model is described by a dcat:Dataset or a dcatcim:DifferenceSet, and not by an
+   * md:FullModel or a dm:DifferenceModel.
+   *
+   * @return true if the header is a dcat:Dataset or a dcatcim:DifferenceSet, false otherwise.
+   */
+  default boolean isDcatHeader() {
+    return !containsType(CimHeaderVocabulary.TYPE_FULL_MODEL)
+        && !containsType(CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL)
+        && (containsType(CimHeaderVocabulary.TYPE_DATASET)
+            || containsType(CimHeaderVocabulary.TYPE_DIFFERENCE_SET));
+  }
+
+  private boolean containsType(Node type) {
+    return contains(Node.ANY, RDF.type.asNode(), type);
+  }
+
+  /**
    * Checks if the model is a full model.
    *
    * @return true if the model is a full model, false otherwise.
    */
   default boolean isFullModel() {
-    return contains(Node.ANY, RDF.type.asNode(), CimHeaderVocabulary.TYPE_FULL_MODEL);
+    return containsType(CimHeaderVocabulary.TYPE_FULL_MODEL)
+        || (isDcatHeader() && !containsType(CimHeaderVocabulary.TYPE_DIFFERENCE_SET));
   }
 
   /**
@@ -76,16 +101,16 @@ public interface CimModelHeader extends CimGraph {
    * @return true if the model is a difference model, false otherwise.
    */
   default boolean isDifferenceModel() {
-    return contains(Node.ANY, RDF.type.asNode(), CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL);
+    return containsType(CimHeaderVocabulary.TYPE_DIFFERENCE_MODEL)
+        || (isDcatHeader() && containsType(CimHeaderVocabulary.TYPE_DIFFERENCE_SET));
   }
 
   /**
-   * Get the node representing the model (either md:FullModel or dm:DifferenceModel). The node is
-   * expected to be an IRI.
+   * Get the node representing the model (md:FullModel, dm:DifferenceModel, dcat:Dataset or
+   * dcatcim:DifferenceSet). The node is expected to be an IRI.
    *
    * @return The model node.
-   * @throws IllegalStateException if neither a FullModel nor a DifferenceModel is found in the
-   *                               header graph.
+   * @throws IllegalStateException if none of these types is found in the header graph.
    */
   default Node getModel() {
     final var itFullModel = find(Node.ANY, RDF.type.asNode(), CimHeaderVocabulary.TYPE_FULL_MODEL);
@@ -107,20 +132,51 @@ public interface CimModelHeader extends CimGraph {
       itDiffModel.close();
     }
 
+    if (isDcatHeader()) {
+      return getDcatModel(isDifferenceModel()
+          ? CimHeaderVocabulary.TYPE_DIFFERENCE_SET
+          : CimHeaderVocabulary.TYPE_DATASET);
+    }
+
     throw new IllegalStateException(
         "Found neither FullModel nor DifferenceModel in the header graph.");
+  }
+
+  /**
+   * A dataset can describe other datasets in nested elements, for example in dcterms:hasPart. The
+   * model is the one that no other resource of the header refers to.
+   */
+  private Node getDcatModel(Node type) {
+    final var candidates = stream(Node.ANY, RDF.type.asNode(), type)
+        .map(Triple::getSubject)
+        .toList();
+    return candidates.stream()
+        .filter(candidate -> !contains(Node.ANY, Node.ANY, candidate))
+        .findFirst()
+        .orElseGet(candidates::getFirst);
+  }
+
+  private Set<Node> objectsOfModel(Node... predicates) {
+    final var model = getModel();
+    return Arrays.stream(predicates)
+        .flatMap(predicate -> stream(model, predicate, Node.ANY))
+        .map(Triple::getObject)
+        .collect(Collectors.toUnmodifiableSet());
   }
 
   /**
    * Get the profiles associated with the model. Each profile node in a model header references one
    * owlVersionIRI in {@link CimProfile#getOwlVersionIris()} of the matching profile ontology.
    *
+   * <p>In a dcat header, dcterms:conformsTo can also refer to other specifications, for example to
+   * the namespace of a vocabulary. These references are part of the result.
+   *
    * @return A set of profile nodes (IRIs).
    */
   default Set<Node> getProfiles() {
-    return stream(getModel(), CimHeaderVocabulary.PREDICATE_PROFILE, Node.ANY)
-        .map(Triple::getObject)
-        .collect(Collectors.toUnmodifiableSet());
+    return isDcatHeader()
+        ? objectsOfModel(CimHeaderVocabulary.PREDICATE_CONFORMS_TO)
+        : objectsOfModel(CimHeaderVocabulary.PREDICATE_PROFILE);
   }
 
   /**
@@ -130,9 +186,10 @@ public interface CimModelHeader extends CimGraph {
    * @return A set of model IRIs that are superseded by this model.
    */
   default Set<Node> getSupersedes() {
-    return stream(getModel(), CimHeaderVocabulary.PREDICATE_SUPERSEDES, Node.ANY)
-        .map(Triple::getObject)
-        .collect(Collectors.toUnmodifiableSet());
+    return isDcatHeader()
+        ? objectsOfModel(CimHeaderVocabulary.PREDICATE_PREVIOUS_VERSION,
+            CimHeaderVocabulary.PREDICATE_REPLACES)
+        : objectsOfModel(CimHeaderVocabulary.PREDICATE_SUPERSEDES);
   }
 
   /**
@@ -142,9 +199,9 @@ public interface CimModelHeader extends CimGraph {
    * @return A set of models (IRIs) that this model is dependent on.
    */
   default Set<Node> getDependentOn() {
-    return stream(getModel(), CimHeaderVocabulary.PREDICATE_DEPENDENT_ON, Node.ANY)
-        .map(Triple::getObject)
-        .collect(Collectors.toUnmodifiableSet());
+    return isDcatHeader()
+        ? objectsOfModel(CimHeaderVocabulary.PREDICATE_REQUIRES)
+        : objectsOfModel(CimHeaderVocabulary.PREDICATE_DEPENDENT_ON);
   }
 
   /**

@@ -23,6 +23,10 @@ import org.apache.jena.graph.NodeFactory;
 
 /**
  * Vocabulary for CIMXML header information in RDF.
+ *
+ * <p>There are two kinds of headers: the header of IEC 61970-552 ({@code md:FullModel} and
+ * {@code dm:DifferenceModel}), and the header of the ENTSO-E metadata specification for datasets
+ * ({@code dcat:Dataset} and {@code dcatcim:DifferenceSet}).
  */
 public final class CimHeaderVocabulary {
 
@@ -51,6 +55,27 @@ public final class CimHeaderVocabulary {
       = NodeFactory.createURI(GRAPH_REVERSE_DIFFERENCES_URI);
   public static final String GRAPH_PRECONDITIONS_URI = NS_DM + TAG_NAME_PRECONDITIONS;
   public static final Node GRAPH_PRECONDITIONS = NodeFactory.createURI(GRAPH_PRECONDITIONS_URI);
+
+  public static final String NS_DCAT = "http://www.w3.org/ns/dcat#";
+  public static final String NS_DCTERMS = "http://purl.org/dc/terms/";
+  public static final String NS_DCATCIM = "https://cim4.eu/ns/dcatcim#";
+  public static final String CLASSNAME_DATASET = "Dataset";
+  public static final String CLASSNAME_DIFFERENCE_SET = "DifferenceSet";
+
+  public static final Node TYPE_DATASET = NodeFactory.createURI(NS_DCAT + CLASSNAME_DATASET);
+  public static final Node TYPE_DIFFERENCE_SET
+      = NodeFactory.createURI(NS_DCATCIM + CLASSNAME_DIFFERENCE_SET);
+
+  /** Counterpart of {@link #PREDICATE_PROFILE}. */
+  public static final Node PREDICATE_CONFORMS_TO
+      = NodeFactory.createURI(NS_DCTERMS + "conformsTo");
+  /** Counterpart of {@link #PREDICATE_SUPERSEDES}: the previous dataset in the version chain. */
+  public static final Node PREDICATE_PREVIOUS_VERSION
+      = NodeFactory.createURI(NS_DCAT + "previousVersion");
+  /** Counterpart of {@link #PREDICATE_SUPERSEDES}: a dataset that is no longer valid. */
+  public static final Node PREDICATE_REPLACES = NodeFactory.createURI(NS_DCTERMS + "replaces");
+  /** Counterpart of {@link #PREDICATE_DEPENDENT_ON}. */
+  public static final Node PREDICATE_REQUIRES = NodeFactory.createURI(NS_DCTERMS + "requires");
 
   private CimHeaderVocabulary() {
     // prevent instantiation

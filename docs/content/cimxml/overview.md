@@ -24,7 +24,8 @@ difference models, with profile-driven datatype resolution and automatic UUID no
 - **Profile management** — a registry system for CIM profile ontologies (RDFS schemas) with
   datatype resolution, so property values are typed from the profiles you register.
 - **Model types** — full support for both `FullModel` and `DifferenceModel` as defined by
-  IEC 61970-552.
+  IEC 61970-552, and for their counterparts `dcat:Dataset` and `dcatcim:DifferenceSet` of the ENTSO-E
+  metadata specification (see [Compliance](/cimxml/compliance#dataset-headers-dcat)).
 - **Graph operations** — specialized graph implementations for efficient handling of large CIM
   models, including difference application without materialization.
 - **UUID handling** — automatic normalization of CIM UUIDs (with and without underscore prefixes

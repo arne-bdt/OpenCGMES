@@ -21,8 +21,10 @@ package de.soptim.opencgmes.cimxml.rdfs;
 import de.soptim.opencgmes.cimxml.graph.CimProfile;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.jena.datatypes.RDFDatatype;
 import org.apache.jena.graph.Node;
+import org.apache.jena.graph.NodeFactory;
 
 /**
  * Registry for managing CIM profile ontologies and their associated datatypes.
@@ -91,6 +93,20 @@ public interface CimProfileRegistry {
    * @return true if all profile IRIs are registered, false otherwise.
    */
   boolean containsProfile(Set<Node> owlVersionIris);
+
+  /**
+   * Keep only the IRIs that belong to a registered profile. A dcat header lists all specifications
+   * that the dataset conforms to, thus some of them can be unknown to the registry.
+   *
+   * @param iris A set of IRIs as found in the model header, as IRI nodes or as literals.
+   * @return the IRI nodes of the registered profiles, or an empty set if there are none.
+   */
+  default Set<Node> retainRegisteredProfileIris(Set<Node> iris) {
+    return iris.stream()
+        .map(iri -> iri.isLiteral() ? NodeFactory.createURI(iri.getLiteralLexicalForm()) : iri)
+        .filter(iri -> containsProfile(Set.of(iri)))
+        .collect(Collectors.toUnmodifiableSet());
+  }
 
   /**
    * Get all registered profiles that match the given set of profile IRIs.
