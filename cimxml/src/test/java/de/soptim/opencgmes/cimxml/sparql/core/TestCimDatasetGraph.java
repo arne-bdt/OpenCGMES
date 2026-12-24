@@ -21,10 +21,12 @@ package de.soptim.opencgmes.cimxml.sparql.core;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import de.soptim.opencgmes.cimxml.parser.CimXmlParser;
 import java.io.StringReader;
+import org.apache.jena.graph.Node;
 import org.apache.jena.graph.NodeFactory;
 import org.apache.jena.riot.system.ErrorHandlerFactory;
 import org.junit.Test;
@@ -106,7 +108,7 @@ public class TestCimDatasetGraph {
             xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
          <dm:DifferenceModel rdf:about="urn:uuid:08984e27-811f-4042-9125-1531ae0de0f6">
             <md:Model.profile>http://soptim.de/CIM/MyProfile/1.1</md:Model.profile>
-            <md:Model.Supersedes>urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86</md:Model.Supersedes>
+            <md:Model.Supersedes rdf:resource="urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86"/>
             <dm:preconditions rdf:parseType="Statements">
         
                 <!-- expect the following element to be present in the model
@@ -228,5 +230,104 @@ public class TestCimDatasetGraph {
         NodeFactory.createURI("http://iec.ch/TC57/CIM100#MyElement.MyProperty"),
         NodeFactory.createLiteralString("property of new element to remove")
     ));
+  }
+
+  @Test
+  public void differenceModelToFullModel_acceptsSupersededPredecessor() {
+    var predecessor = parse(fullModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86"));
+    var difference = parse(differenceModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86",
+        FORWARD_DIFFERENCES + REVERSE_DIFFERENCES));
+
+    var result = difference.differenceModelToFullModel(predecessor);
+
+    assertEquals(2, result.size());
+    assertTrue(result.contains(ELEMENT, MY_PROPERTY, NodeFactory.createLiteralString("B")));
+    assertFalse(result.contains(ELEMENT, MY_PROPERTY, NodeFactory.createLiteralString("A")));
+  }
+
+  @Test
+  public void differenceModelToFullModel_rejectsPredecessorThatIsNotSuperseded() {
+    var other = parse(fullModel("urn:uuid:11111111-ad68-4566-afab-d9798ec5ca86"));
+    var difference = parse(differenceModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86",
+        FORWARD_DIFFERENCES + REVERSE_DIFFERENCES));
+
+    var exception = assertThrows(IllegalArgumentException.class,
+        () -> difference.differenceModelToFullModel(other));
+
+    assertTrue(exception.getMessage().contains("Model.Supersedes"));
+  }
+
+  @Test
+  public void differenceModelToFullModel_withoutReverseDifferences() {
+    var predecessor = parse(fullModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86"));
+    var difference = parse(differenceModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86",
+        FORWARD_DIFFERENCES));
+
+    var result = difference.differenceModelToFullModel(predecessor);
+
+    assertEquals(3, result.size());
+    assertTrue(result.contains(ELEMENT, MY_PROPERTY, NodeFactory.createLiteralString("A")));
+    assertTrue(result.contains(ELEMENT, MY_PROPERTY, NodeFactory.createLiteralString("B")));
+  }
+
+  @Test
+  public void differenceModelToFullModel_withoutForwardDifferences() {
+    var predecessor = parse(fullModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86"));
+    var difference = parse(differenceModel("urn:uuid:d4336345-ad68-4566-afab-d9798ec5ca86",
+        REVERSE_DIFFERENCES));
+
+    var result = difference.differenceModelToFullModel(predecessor);
+
+    assertEquals(1, result.size());
+    assertFalse(result.contains(ELEMENT, MY_PROPERTY, Node.ANY));
+  }
+
+  private static final Node ELEMENT
+      = NodeFactory.createURI("urn:uuid:135c601e-bad4-4872-ba8f-b15baf91bd2f");
+  private static final Node MY_PROPERTY
+      = NodeFactory.createURI("http://iec.ch/TC57/CIM100#MyElement.MyProperty");
+
+  private static final String FORWARD_DIFFERENCES = """
+      <dm:forwardDifferences rdf:parseType="Statements">
+        <rdf:Description rdf:about="#_135c601e-bad4-4872-ba8f-b15baf91bd2f">
+          <cim:MyElement.MyProperty>B</cim:MyElement.MyProperty>
+        </rdf:Description>
+      </dm:forwardDifferences>
+      """;
+  private static final String REVERSE_DIFFERENCES = """
+      <dm:reverseDifferences rdf:parseType="Statements">
+        <rdf:Description rdf:about="#_135c601e-bad4-4872-ba8f-b15baf91bd2f">
+          <cim:MyElement.MyProperty>A</cim:MyElement.MyProperty>
+        </rdf:Description>
+      </dm:reverseDifferences>
+      """;
+
+  private static CimDatasetGraph parse(String rdfxml) {
+    return new CimXmlParser(ErrorHandlerFactory.errorHandlerNoWarnings)
+        .parseCimModel(new StringReader(rdfxml));
+  }
+
+  private static String fullModel(String modelIri) {
+    return """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rdf:RDF xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+          <md:FullModel rdf:about="%s"/>
+          <cim:MyElement rdf:ID="_135c601e-bad4-4872-ba8f-b15baf91bd2f">
+            <cim:MyElement.MyProperty>A</cim:MyElement.MyProperty>
+          </cim:MyElement>
+        </rdf:RDF>
+        """.formatted(modelIri);
+  }
+
+  private static String differenceModel(String supersededModelIri, String differences) {
+    return """
+        <?xml version="1.0" encoding="utf-8"?>
+        <rdf:RDF xmlns:cim="http://iec.ch/TC57/CIM100#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:dm="http://iec.ch/TC57/61970-552/DifferenceModel/1#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+          <dm:DifferenceModel rdf:about="urn:uuid:08984e27-811f-4042-9125-1531ae0de0f6">
+            <md:Model.Supersedes rdf:resource="%s"/>
+            %s
+          </dm:DifferenceModel>
+        </rdf:RDF>
+        """.formatted(supersededModelIri, differences);
   }
 }

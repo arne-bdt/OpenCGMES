@@ -23,9 +23,11 @@ import de.soptim.opencgmes.cimxml.graph.CimModelHeader;
 import de.soptim.opencgmes.cimxml.graph.DisjointMultiUnion;
 import de.soptim.opencgmes.cimxml.graph.FastDeltaGraph;
 import java.util.ArrayList;
+import java.util.Objects;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Triple;
 import org.apache.jena.sparql.core.DatasetGraph;
+import org.apache.jena.sparql.graph.GraphFactory;
 
 /**
  * A specialized {@link DatasetGraph} for IEC 61970-552 CIM models.
@@ -220,7 +222,7 @@ public interface CimDatasetGraph extends DatasetGraph {
           + " to check.");
     }
 
-    if (this.getModelHeader().getSupersedes()
+    if (!this.getModelHeader().getSupersedes()
         .contains(predecessorFullModel.getModelHeader().getModel())) {
       throw new IllegalArgumentException(
           "The provided predecessorFullModel dataset Model must be in current Model.Supersedes.");
@@ -244,8 +246,11 @@ public interface CimDatasetGraph extends DatasetGraph {
       }
     }
 
-    var forwardDifferences = getForwardDifferences();
-    var reverseDifferences = getReverseDifferences();
+    // a difference model may contain only forward or only reverse differences
+    var forwardDifferences = Objects.requireNonNullElseGet(
+        getForwardDifferences(), GraphFactory::createGraphMem);
+    var reverseDifferences = Objects.requireNonNullElseGet(
+        getReverseDifferences(), GraphFactory::createGraphMem);
 
     var deltaGraph = new FastDeltaGraph(predecessorBody, forwardDifferences, reverseDifferences);
     deltaGraph.getPrefixMapping().setNsPrefixes(this.getModelHeader().getPrefixMapping());
