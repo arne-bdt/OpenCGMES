@@ -219,6 +219,24 @@ public class Cimxml2JsonLdConverterTest {
   }
 
   @Test
+  public void rejectsModelsWithDcatHeader() throws Exception {
+    write(
+        models.resolve("DATASET.xml"),
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <rdf:RDF xmlns:cim="http://iec.ch/TC57/CIM100#"
+            xmlns:dcat="http://www.w3.org/ns/dcat#"
+            xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+          <dcat:Dataset rdf:about="urn:uuid:0a5c2e0e-8d3e-4e0a-8f3a-0a1f6c2b7d11"/>
+        </rdf:RDF>
+        """);
+
+    final var problem = single(problems());
+    assertEquals("DATASET.xml", problem.location());
+    assertTrue(problem.message(), problem.message().contains("dcat:Dataset"));
+  }
+
+  @Test
   public void rejectsModelsWithoutMatchingSchema() throws Exception {
     Files.delete(rdfs.resolve("EquipmentProfile.rdf"));
 

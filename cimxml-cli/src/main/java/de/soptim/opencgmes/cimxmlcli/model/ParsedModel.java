@@ -51,6 +51,11 @@ public record ParsedModel(
     profiles = Set.copyOf(profiles);
   }
 
+  /** Checks for a FullModel with an md:FullModel header; a dcat:Dataset header does not count. */
+  public boolean isFullModel() {
+    return dataset.isFullModel() && !dataset.getModelHeader().isDcatHeader();
+  }
+
   /** Returns the distinct profile keywords of the matching profiles, sorted. */
   public List<String> keywords() {
     return profiles.stream()

@@ -19,6 +19,31 @@ features, the recognized CIM versions, and the standards background.
 - [x] UUID normalization (underscore-prefix handling, canonical `urn:uuid:` IRIs)
 - [x] CIM namespace version detection
 
+## Dataset headers (dcat)
+
+The ENTSO-E metadata specification for datasets replaces the IEC 61970-552 header by a header that
+uses the DCAT and Dublin Core vocabularies. The profiles for the network codes use it. CIMXML reads
+and writes both headers. A dataset header gives the same model structure:
+
+| IEC 61970-552 | Dataset header | Access |
+| --- | --- | --- |
+| `md:FullModel` | `dcat:Dataset` | `isFullModel()` |
+| `dm:DifferenceModel` | `dcatcim:DifferenceSet` | `isDifferenceModel()` |
+| `md:Model.profile` | `dcterms:conformsTo` | `getProfiles()` |
+| `md:Model.Supersedes` | `dcat:previousVersion`, `dcterms:replaces` | `getSupersedes()` |
+| `md:Model.DependentOn` | `dcterms:requires` | `getDependentOn()` |
+| `dm:forwardDifferences`, `dm:reverseDifferences`, `dm:preconditions` | the same names in `dcatcim` | `getForwardDifferences()`, ... |
+
+`CimModelHeader.isDcatHeader()` tells which header a model has. The writer keeps the kind of header.
+
+- A `dcat:Dataset` is the header only if it is the first element of the document. Any other
+  `dcat:Dataset` is content.
+- As for all CIMXML documents, the document must declare the `cim` prefix.
+- `dcterms:conformsTo` can also name specifications that are not profiles, for example the namespace
+  of a vocabulary. For the datatypes, the parser uses those that are in the `CimProfileRegistry`.
+- The values in a dataset header are not typed from a profile. The writer therefore writes their
+  `rdf:datatype` and `xml:lang`.
+
 ## CIM versions
 
 The CIM version is determined by the `cim` namespace URI declared in the document. CIMXML does not

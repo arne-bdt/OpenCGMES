@@ -43,7 +43,7 @@ public final class SchemaAvailableRule implements ValidationRule {
     final var problems = new ArrayList<Problem>();
     final var knownIris = knownVersionIris(context);
     for (var model : context.models()) {
-      if (!model.dataset().isFullModel() || !model.profiles().isEmpty()) {
+      if (!model.isFullModel() || !model.profiles().isEmpty()) {
         continue;
       }
       if (model.headerProfiles().isEmpty()) {
@@ -76,7 +76,7 @@ public final class SchemaAvailableRule implements ValidationRule {
   private static void checkHeaderProfiles(ConversionContext context, List<Problem> problems) {
     final var namespaces =
         context.models().stream()
-            .filter(m -> m.dataset().isFullModel())
+            .filter(m -> m.isFullModel())
             .map(ParsedModel::cimNamespace)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());

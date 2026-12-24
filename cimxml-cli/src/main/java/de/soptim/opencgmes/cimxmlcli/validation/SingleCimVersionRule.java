@@ -44,7 +44,7 @@ public final class SingleCimVersionRule implements ValidationRule {
   public List<Problem> check(ConversionContext context) {
     final var pathsByNamespace = new TreeMap<String, List<String>>();
     for (var model : context.models()) {
-      if (model.dataset().isFullModel() && model.cimNamespace() != null) {
+      if (model.isFullModel() && model.cimNamespace() != null) {
         pathsByNamespace
             .computeIfAbsent(model.cimNamespace(), k -> new ArrayList<>())
             .add(model.displayPath());
