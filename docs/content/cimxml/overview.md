@@ -31,7 +31,7 @@ difference models, with profile-driven datatype resolution and automatic UUID no
   and dashes) into canonical `urn:uuid:` IRIs.
 - **Datatype resolution** — automatic resolution of CIM datatypes from registered profiles, plus
   registration of custom primitive types.
-- **Apache Jena integration** — full compatibility with Apache Jena 6.1.0, so parsed models are
+- **Apache Jena integration** — full compatibility with Apache Jena 6.4.0, so parsed models are
   ordinary Jena `DatasetGraph`/`Graph` objects ready for SPARQL queries and RDF operations.
 
 The result of parsing is a [`CimDatasetGraph`](/cimxml/architecture) — an extended Jena

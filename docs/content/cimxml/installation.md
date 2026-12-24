@@ -7,7 +7,7 @@ sidebar_position: 2
 
 CIMXML is published under the `de.soptim.opencgmes` group as the `cimxml` artifact. Add it to your
 build with Maven or Gradle, ensure you are on **Java 21+**, and you are ready to parse models — the
-library pulls in **Apache Jena 6.1.0** (the `jena-arq` module) transitively.
+library pulls in **Apache Jena 6.4.0** (the `jena-arq` module) transitively.
 
 ## Maven
 
