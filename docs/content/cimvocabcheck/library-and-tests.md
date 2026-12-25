@@ -234,6 +234,36 @@ Collection<VersionIri> profiles = api.getProfileDependencies(query);
 Equivalent `getShacl…Dependencies(Graph)` and `getUpdate…Dependencies(String)` methods exist for
 shapes graphs and SPARQL Update — see the [API reference](/cimvocabcheck/api#dependency-extraction).
 
+## Use DX-PROF descriptions
+
+ENTSO-E describes each CGMES 3.0 profile in a file of the
+[Profiles Vocabulary](https://www.w3.org/TR/dx-prof/): its RDFS file, its SHACL files, and the
+profiles that it needs. `ProfProfile` reads and writes these files. `ProfCatalog` combines them
+with the schemas and the shapes, and analyses the terms that the shapes use:
+
+```java
+import de.soptim.opencgmes.cimvocabcheck.core.prof.InstanceGraphs;
+import de.soptim.opencgmes.cimvocabcheck.core.prof.ProfCatalog;
+import de.soptim.opencgmes.cimxml.prof.ProfProfile;
+
+// schemas: Map<String, CimProfile> by short name; shapes: List<ShapesGraph>, one per SHACL file
+var descriptions = ProfProfile.read(graphOfPublishedFile);
+var catalog = new ProfCatalog(api, schemas, descriptions, shapes);
+
+// Which data and which schemas (for the subclasses) does each SHACL file need?
+var data = new InstanceGraphs(
+    Map.of("EQ", Set.of("urn:my-eq"), "SSH", Set.of("urn:my-ssh")), Set.of(), Set.of(), false);
+catalog.plan(data, shape -> true).runs()
+    .forEach(run -> System.out.println(run.shapes().name() + " " + run.graphs() + " " + run.schemas()));
+
+// Problems in the descriptions (PROF-001 ...), and a new description for a profile without one
+catalog.profiles().forEach(profile -> System.out.println(profile.findings()));
+catalog.derive("GL", "Derived with OpenCGMES").write(System.out);
+```
+
+A description has priority over the analysis. The analysis can miss a dependency, for example if
+SPARQL makes an IRI at runtime. Review a derived description before you publish it.
+
 ## See also
 
 - [API reference](/cimvocabcheck/api) — every public type and overload.
